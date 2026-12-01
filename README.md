@@ -40,7 +40,8 @@ Alur analisis disusun secara bertahap tanpa kebocoran data masa depan (*no data 
 3. **Uji Stasioneritas:** Dilakukan pada *Training Set* melalui visualisasi *Rolling Mean* dan *Rolling Standard Deviation*, evaluasi stabilitas varians dengan **Box-Cox**, plot **ACF & PACF**, serta uji statistik **ADF** dan **KPSS**.
 4. **Model Baseline Awal:** Membangun tiga model acuan sederhana pada *Training Set* untuk dievaluasi di *Validation Set*, yaitu **Naive (Last Value)**, **Seasonal Naive**, dan **Regresi Log-Linear Trend + Seasonal Dummy (OLS)**.
 5. **Model Statistik Utama — SARIMA (Progress 3):** Melakukan transformasi logaritma dan uji diferensiasi ($d, D, s=4$) pada *Training Set*, identifikasi kandidat orde via ACF/PACF, estimasi serta seleksi kandidat model **SARIMA** berdasarkan AIC/AICc/BIC per rezim, validasi diagnostik residual (*Ljung-Box*, *Shapiro-Wilk*, *Jarque-Bera*, dan *ARCH-LM*), serta evaluasi 8 langkah pada *Validation Set*.
-6. **Model Pembanding & Evaluasi Akhir (Tahap Lanjutan):** Membangun **Support Vector Regression (`SVR-RBF`)** berbasis fitur *lag* musiman dan kalender pada *Validation Set* (Progress 4), lalu melatih ulang kedua model final pada gabungan `Train + Validation` untuk perbandingan akhir pada *Test Set* (`2024-Q4`–`2026-Q3`) yang hingga saat ini tetap dikunci (*no data leakage*).
+6. **Model Pembanding — SVR-RBF (Progress 4):** Melakukan rekayasa fitur *lag* musiman dan kalender (dummy kuartal dan hari Ramadan) pada target diferensiasi pertama logaritma tanpa kebocoran data, *hyperparameter tuning* kronologis (`TimeSeriesSplit` 4 fold dengan `StandardScaler` di dalam fold), peramalan rekursif 8 triwulan, serta perbandingan sementara melawan SARIMA dan baseline pada *Validation Set*.
+7. **Evaluasi Akhir & Poster Final (Tahap Lanjutan):** Melatih ulang model final **SARIMA** dan **SVR-RBF** pada gabungan `Train + Validation` (59 observasi) untuk evaluasi akhir pada *Test Set* (`2024-Q4`–`2026-Q3`) yang hingga saat ini tetap dikunci (*no data leakage*), dilanjutkan finalisasi Poster Ilmiah A1.
 
 ---
 
@@ -59,22 +60,24 @@ Estimasi Box-Cox menghasilkan nilai optimal `lambda = 0,6817`. Data level asli m
 | **Diferensiasi Musiman $\Delta_4\ln(Y_t)$** | -1,1546 | 0,6928 | 0,0231 | Tidak Stasioner |
 | **Diferensiasi Ganda $\Delta\Delta_4\ln(Y_t)$** | **-6,3315** | **0,0000** | **0,1000** | **Stasioner** |
 
-### Hasil Evaluasi Baseline & SARIMA (*Validation Set*: `2022-Q4` – `2024-Q3`)
+### Hasil Evaluasi Baseline, SARIMA, dan SVR-RBF (*Validation Set*: `2022-Q4` – `2024-Q3`)
 
-| Model | Diagnostik | RMSE (Miliar Rp) | MAE (Miliar Rp) | MAPE (%) | sMAPE (%) | MASE |
+| Model | Keterangan | RMSE (Miliar Rp) | MAE (Miliar Rp) | MAPE (%) | sMAPE (%) | MASE |
 | :--- | :---: | ---: | ---: | ---: | ---: | ---: |
-| **`SARIMA(0,1,0)(1,0,0)_4 + drift` (Log) — Terpilih** | **Lolos** | **3.189,90** | **2.177,65** | **1,023%** | **1,033%** | **0,235** |
-| `SARIMA(0,1,0)(2,0,0)_4 + drift` (Log) | Lolos | 4.004,44 | 3.251,33 | 1,511% | 1,528% | 0,350 |
-| `SARIMA(1,1,0)(1,0,1)_4 + drift` (Log) | Lolos | 4.183,43 | 3.454,39 | 1,605% | 1,623% | 0,372 |
-| `SARIMA(0,1,0)(1,0,1)_4 + drift` (Log) | Lolos | 4.261,87 | 3.521,89 | 1,636% | 1,656% | 0,380 |
-| `SARIMA(1,0,0)(1,1,0)_4 + drift` (Log) | Lolos | 4.475,78 | 3.763,61 | 1,735% | 1,735% | 0,406 |
-| `SARIMA(0,1,0)(0,1,1)_4` (Log) | Tidak Lolos | 6.448,36 | 5.542,14 | 2,568% | 2,613% | 0,597 |
+| **`SVR-RBF` Diff 1 (`lag 1, 2, 4 + Kuartal + Ramadan`) — Terpilih** | `C=0,5; eps=0,02; g=0,01` | **3.185,84** | 2.847,65 | 1,329% | 1,336% | 0,307 |
+| **`SARIMA(0,1,0)(1,0,0)_4 + drift` (Log) — Terpilih** | Lolos Diagnostik | 3.189,90 | **2.177,65** | **1,023%** | **1,033%** | **0,235** |
+| `SVR-RBF` Diff 1 (`lag 1, 2, 4 + Kuartal`) | `C=0,5; eps=0,02; g=0,01` | 3.331,45 | 3.149,59 | 1,463% | 1,467% | 0,339 |
+| `SVR-RBF` Diff 1 (`lag 1, 4`) | `C=1,0; eps=0,005; g=0,01` | 3.618,08 | 2.629,47 | 1,226% | 1,237% | 0,283 |
+| `SARIMA(0,1,0)(2,0,0)_4 + drift` (Log) | Lolos Diagnostik | 4.004,44 | 3.251,33 | 1,511% | 1,528% | 0,350 |
+| `SARIMA(1,0,0)(1,1,0)_4 + drift` (Log) | Lolos Diagnostik | 4.475,78 | 3.763,61 | 1,735% | 1,735% | 0,406 |
+| `SVR-RBF` Level `ln(Y)` (`lag 1, 4 + Kuartal + Waktu`) | Saturasi Tren | 9.738,40 | 8.805,98 | 4,052% | 4,154% | 0,949 |
 | Baseline 1 — Naive (Last Value) | Baseline | 9.407,24 | 7.475,00 | 3,387% | 3,474% | 0,806 |
 | Baseline 2 — Seasonal Naive ($s = 4$) | Baseline | 17.789,37 | 16.540,02 | 7,627% | 7,977% | 1,783 |
 | Baseline 3 — Log-Linear + Seasonal OLS | Baseline | 23.407,15 | 22.724,00 | 10,481% | 9,935% | 2,449 |
 
-- **`SARIMA(0,1,0)(1,0,0)_4 + drift` pada skala logaritma** menjadi model statistik terbaik pada tahap validasi: memangkas RMSE sebesar **66,1%** dibanding *baseline* Naive (`9.407,24`) dan **82,1%** dibanding Seasonal Naive (`17.789,37`), dengan `MASE = 0,235`, cakupan interval prediksi 95% sempurna (**8/8**), serta lolos penuh uji diagnostik residual (*Ljung-Box* lag 4/8/12 $p \ge 0,1037$; *Shapiro-Wilk* $p = 0,2128$; *Jarque-Bera* $p = 0,2185$; *ARCH-LM* $p = 0,6727$).
-- **Tahap Berikutnya:** Membangun model pembanding **SVR-RBF** pada *Validation Set* yang sama (Progress 4) sebelum membuka *Test Set* (`2024-Q4`–`2026-Q3`) untuk perbandingan final.
+- **`SVR-RBF` pada target diferensiasi pertama logaritma** (`lag 1, 2, 4 + dummy kuartal + hari Ramadan`, `C = 0,5`, `epsilon = 0,02`, `gamma = 0,01`) mengatasi kelemahan ekstrapolasi tren kernel RBF pada skala level dan memangkas RMSE sebesar **66,1%** dibanding *baseline* Naive serta **82,1%** dibanding Seasonal Naive.
+- **Perbandingan Sementara (Validation Set):** `SVR-RBF` unggul sangat tipis pada RMSE (`3.185,84` vs `3.189,90` miliar rupiah) karena meredam lonjakan galat Q4, sementara `SARIMA(0,1,0)(1,0,0)_4 + drift` lebih unggul pada MAE (`2.177,65` vs `2.847,65`), MAPE (`1,023%` vs `1,329%`), dan MASE (`0,235` vs `0,307`).
+- **Tahap Berikutnya (Progress 5):** Melatih ulang (*refit*) kedua model final pada gabungan `Train + Validation` (59 data) untuk evaluasi akhir pada *Test Set* (`2024-Q4`–`2026-Q3`).
 
 ---
 
@@ -88,7 +91,8 @@ Time-Series_ADW-A/
 │   └── pdb_industri_makanan_minuman_bps.csv
 ├── notebook/
 │   ├── Analisis_Deret_Waktu_PDB_Mamin.ipynb          # Progress 1: EDA, Stasioneritas Awal, & Baseline
-│   └── Progress3_Pemodelan_SARIMA.ipynb              # Progress 3: Diferensiasi, Pemodelan SARIMA, Diagnostik, & Validasi
+│   ├── Progress3_Pemodelan_SARIMA.ipynb              # Progress 3: Diferensiasi, Pemodelan SARIMA, Diagnostik, & Validasi
+│   └── Progress4_Pemodelan_SVR.ipynb                 # Progress 4: Fitur Lag/Kalender, Tuning SVR-RBF, & Perbandingan Validasi
 ├── requirements.txt
 └── README.md
 ```
@@ -97,5 +101,5 @@ Time-Series_ADW-A/
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-jupyter lab notebook/Progress3_Pemodelan_SARIMA.ipynb
+jupyter lab notebook/Progress4_Pemodelan_SVR.ipynb
 ```

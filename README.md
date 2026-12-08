@@ -41,7 +41,8 @@ Alur analisis disusun secara bertahap tanpa kebocoran data masa depan (*no data 
 4. **Model Baseline Awal:** Membangun tiga model acuan sederhana pada *Training Set* untuk dievaluasi di *Validation Set*, yaitu **Naive (Last Value)**, **Seasonal Naive**, dan **Regresi Log-Linear Trend + Seasonal Dummy (OLS)**.
 5. **Model Statistik Utama — SARIMA (Progress 3):** Melakukan transformasi logaritma dan uji diferensiasi ($d, D, s=4$) pada *Training Set*, identifikasi kandidat orde via ACF/PACF, estimasi serta seleksi kandidat model **SARIMA** berdasarkan AIC/AICc/BIC per rezim, validasi diagnostik residual (*Ljung-Box*, *Shapiro-Wilk*, *Jarque-Bera*, dan *ARCH-LM*), serta evaluasi 8 langkah pada *Validation Set*.
 6. **Model Pembanding — SVR-RBF (Progress 4):** Melakukan rekayasa fitur *lag* musiman dan kalender (dummy kuartal dan hari Ramadan) pada target diferensiasi pertama logaritma tanpa kebocoran data, *hyperparameter tuning* kronologis (`TimeSeriesSplit` 4 fold dengan `StandardScaler` di dalam fold), peramalan rekursif 8 triwulan, serta perbandingan sementara melawan SARIMA dan baseline pada *Validation Set*.
-7. **Evaluasi Akhir & Poster Final (Tahap Lanjutan):** Melatih ulang model final **SARIMA** dan **SVR-RBF** pada gabungan `Train + Validation` (59 observasi) untuk evaluasi akhir pada *Test Set* (`2024-Q4`–`2026-Q3`) yang hingga saat ini tetap dikunci (*no data leakage*), dilanjutkan finalisasi Poster Ilmiah A1.
+7. **Evaluasi Akhir Test Set & Ekspor Grafik Poster (Progress 5):** Melatih ulang (*refit*) konfigurasi final **SARIMA** dan **SVR-RBF** pada gabungan `Train + Validation` (59 observasi: `2010-Q1`–`2024-Q3`) tanpa retuning ulang, mengevaluasi perbandingan akhir pada **Test Set (`2024-Q4`–`2026-Q3`, 8 triwulan)** melawan baseline, melakukan bedah penyebab perbedaan performa, serta mengekspor 3 grafik 300 DPI siap pakai ke `Poster/figures/`.
+8. **Poster Ilmiah Akhir A1 (Progress 6 — Tahap Terakhir):** Melengkapi draf poster dari 50% menjadi versi penuh (Bagian 03–07) sebelum pengumpulan akhir.
 
 ---
 
@@ -77,7 +78,22 @@ Estimasi Box-Cox menghasilkan nilai optimal `lambda = 0,6817`. Data level asli m
 
 - **`SVR-RBF` pada target diferensiasi pertama logaritma** (`lag 1, 2, 4 + dummy kuartal + hari Ramadan`, `C = 0,5`, `epsilon = 0,02`, `gamma = 0,01`) mengatasi kelemahan ekstrapolasi tren kernel RBF pada skala level dan memangkas RMSE sebesar **66,1%** dibanding *baseline* Naive serta **82,1%** dibanding Seasonal Naive.
 - **Perbandingan Sementara (Validation Set):** `SVR-RBF` unggul sangat tipis pada RMSE (`3.185,84` vs `3.189,90` miliar rupiah) karena meredam lonjakan galat Q4, sementara `SARIMA(0,1,0)(1,0,0)_4 + drift` lebih unggul pada MAE (`2.177,65` vs `2.847,65`), MAPE (`1,023%` vs `1,329%`), dan MASE (`0,235` vs `0,307`).
-- **Tahap Berikutnya (Progress 5):** Melatih ulang (*refit*) kedua model final pada gabungan `Train + Validation` (59 data) untuk evaluasi akhir pada *Test Set* (`2024-Q4`–`2026-Q3`).
+
+### Hasil Evaluasi Akhir (*Test Set*: `2024-Q4` – `2026-Q3`, Refit pada `Train + Validation` 59 Observasi)
+
+Penyebut MASE pada evaluasi akhir dihitung dari kesalahan *in-sample Seasonal Naive* ($s=4$) pada gabungan `Train + Validation` sebesar `9.549,72` miliar rupiah.
+
+| Model | RMSE (Miliar Rp) | MAE (Miliar Rp) | MAPE (%) | sMAPE (%) | MASE | 1-Step RMSE | PI 95% |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| **`SARIMA(0,1,0)(1,0,0)_4 + drift` (Log) — Terbaik** | **1.258,77** | **1.091,98** | **0,443%** | **0,443%** | **0,114** | **1.365,05** | **8/8** |
+| `SVR-RBF` Diff 1 (`lag 1, 2, 4 + Kuartal + Ramadan`) | 6.039,04 | 5.125,91 | 2,087% | 2,117% | 0,537 | 3.867,34 | - |
+| Baseline 3 — Log-Linear + Seasonal OLS | 16.962,82 | 16.392,86 | 6,717% | 6,486% | 1,717 | - | - |
+| Baseline 1 — Naive (Last Value) | 17.302,98 | 14.284,64 | 5,720% | 5,965% | 1,496 | - | - |
+| Baseline 2 — Seasonal Naive ($s = 4$) | 23.391,10 | 21.930,69 | 8,908% | 9,376% | 2,296 | - | - |
+
+- **Keunggulan Tegas SARIMA pada Periode Uji:** `SARIMA(0,1,0)(1,0,0)_4 + drift` tetap lolos seluruh uji diagnostik pasca-refit (*Ljung-Box* lag 4/8/12 $p \ge 0,0614$; *Shapiro-Wilk* $p = 0,1439$; *ARCH-LM* $p = 0,6812$), memangkas RMSE sebesar **94,6%** dibanding Seasonal Naive, unggul di **7 dari 8 triwulan uji** atas SVR-RBF (*Wilcoxon signed-rank* $p = 0,0234$), dan seluruh galat triwulanannya berada di bawah **0,86%**.
+- **Analisis Performa SVR-RBF:** `SVR-RBF` tetap jauh mengungguli seluruh baseline (-74,2% RMSE vs Seasonal Naive), tetapi mengalami pelebaran galat pada periode uji akibat akumulasi galat peramalan rekursif 8 langkah serta pergeseran penuh Ramadan ke Q1 (`31–32` hari pada `2025-Q1` dan `2026-Q1`) yang hampir tidak pernah muncul pada periode pelatihan awal.
+- **Tahap Terakhir (Progress 6):** Melengkapi Poster Ilmiah A1 (Bagian 03–07) menggunakan tabel hasil akhir dan 3 grafik 300 DPI di `Poster/figures/`.
 
 ---
 
@@ -86,13 +102,18 @@ Estimasi Box-Cox menghasilkan nilai optimal `lambda = 0,6817`. Data level asli m
 ```text
 Time-Series_ADW-A/
 ├── Poster/
-│   └── 24083010062_Daffa Muhammad Khrisadi_Progress2.pdf
+│   ├── 24083010062_Daffa Muhammad Khrisadi_Progress2.pdf
+│   └── figures/
+│       ├── fig1_data_aktual_split.png                # 300 DPI — Grafik data aktual & split kronologis (Bagian 02)
+│       ├── fig2_perbandingan_test_set.png            # 300 DPI — Grafik utama aktual vs SARIMA vs SVR-RBF (Bagian 04)
+│       └── fig3_metrik_dan_galat_test.png            # 300 DPI — Grafik perbandingan RMSE/MASE & galat per triwulan
 ├── data/
 │   └── pdb_industri_makanan_minuman_bps.csv
 ├── notebook/
 │   ├── Analisis_Deret_Waktu_PDB_Mamin.ipynb          # Progress 1: EDA, Stasioneritas Awal, & Baseline
 │   ├── Progress3_Pemodelan_SARIMA.ipynb              # Progress 3: Diferensiasi, Pemodelan SARIMA, Diagnostik, & Validasi
-│   └── Progress4_Pemodelan_SVR.ipynb                 # Progress 4: Fitur Lag/Kalender, Tuning SVR-RBF, & Perbandingan Validasi
+│   ├── Progress4_Pemodelan_SVR.ipynb                 # Progress 4: Fitur Lag/Kalender, Tuning SVR-RBF, & Perbandingan Validasi
+│   └── Progress5_Evaluasi_Final_TestSet.ipynb        # Progress 5: Refit Train+Val, Evaluasi Akhir Test Set, & Ekspor Grafik
 ├── requirements.txt
 └── README.md
 ```
@@ -101,5 +122,5 @@ Time-Series_ADW-A/
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-jupyter lab notebook/Progress4_Pemodelan_SVR.ipynb
+jupyter lab notebook/Progress5_Evaluasi_Final_TestSet.ipynb
 ```
